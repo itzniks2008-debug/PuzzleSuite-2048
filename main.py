@@ -1,20 +1,16 @@
 
 import pygame
 from game import Game2048
+from solver import ExpectimaxSolver
 
-# Initialize Pygame
 pygame.init()
 
-# Window settings
-WIDTH = 500
-HEIGHT = 650
-
+WIDTH, HEIGHT = 500, 700
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Puzzle Suite | 2048")
+pygame.display.set_caption("Puzzle Suite - 2048")
 
 clock = pygame.time.Clock()
 
-# Colors
 BG = (250, 248, 239)
 BOARD = (187, 173, 160)
 EMPTY = (205, 193, 180)
@@ -35,38 +31,34 @@ TILE_COLORS = {
     2048: (237, 194, 46)
 }
 
-# Fonts
-title_font = pygame.font.SysFont("Arial", 55, bold=True)
-font = pygame.font.SysFont("Arial", 32, bold=True)
-small_font = pygame.font.SysFont("Arial", 20)
+title_font = pygame.font.SysFont("Arial", 48, bold=True)
+font = pygame.font.SysFont("Arial", 30, bold=True)
+small_font = pygame.font.SysFont("Arial", 19)
 
-# Create game
 game = Game2048()
+solver = ExpectimaxSolver(depth=2)
+
+ai_mode = False
+ai_timer = 0
 
 
 def draw():
 
     screen.fill(BG)
 
-    # Title
     title = title_font.render("2048", True, DARK)
     screen.blit(title, (25, 20))
 
-    # Score
     score = small_font.render(
         f"Score: {game.score}", True, DARK
     )
-    screen.blit(score, (350, 45))
+    screen.blit(score, (350, 42))
 
-    # Board background
     pygame.draw.rect(
-        screen,
-        BOARD,
-        (20, 120, 460, 460),
+        screen, BOARD, (20, 120, 460, 460),
         border_radius=8
     )
 
-    # Draw tiles
     for r in range(4):
         for c in range(4):
 
@@ -80,67 +72,72 @@ def draw():
             ) if value else EMPTY
 
             pygame.draw.rect(
-                screen,
-                color,
-                (x, y, 105, 105),
+                screen, color, (x, y, 105, 105),
                 border_radius=6
             )
 
             if value:
+                tile_font = pygame.font.SysFont(
+                    "Arial",
+                    30 if value < 1000 else 23,
+                    bold=True
+                )
 
                 text_color = DARK if value <= 4 else WHITE
-
-                tile_text = font.render(
+                text = tile_font.render(
                     str(value), True, text_color
                 )
 
-                rect = tile_text.get_rect(
-                    center=(x + 52, y + 52)
+                screen.blit(
+                    text,
+                    text.get_rect(center=(x + 52, y + 52))
                 )
 
-                screen.blit(tile_text, rect)
+    status = "AI PLAYING" if ai_mode else "MANUAL MODE"
 
-    # Instructions
-    instructions = small_font.render(
-        "Arrow Keys: Move | R: Restart | ESC: Exit",
-        True,
-        DARK
+    status_text = small_font.render(status, True, DARK)
+    screen.blit(status_text, (175, 595))
+
+    pygame.draw.rect(
+        screen, (70, 130, 180), (30, 630, 210, 45),
+        border_radius=8
     )
 
-    screen.blit(instructions, (25, 600))
+    ai_text = small_font.render(
+        "STOP AI" if ai_mode else "AI PLAY",
+        True, WHITE
+    )
+    screen.blit(ai_text, (95, 642))
 
-    # Win message
+    pygame.draw.rect(
+        screen, (100, 150, 100), (260, 630, 210, 45),
+        border_radius=8
+    )
+
+    restart_text = small_font.render(
+        "RESTART", True, WHITE
+    )
+    screen.blit(restart_text, (320, 642))
+
     if game.has_won():
-
         message = font.render(
-            "YOU REACHED 2048!",
-            True,
-            (30, 140, 60)
+            "YOU REACHED 2048!", True, (30, 140, 60)
         )
-
         screen.blit(
-            message,
-            message.get_rect(center=(250, 95))
+            message, message.get_rect(center=(250, 95))
         )
 
-    # Game over message
     elif game.is_game_over():
-
         message = font.render(
-            "GAME OVER!",
-            True,
-            (200, 40, 40)
+            "GAME OVER!", True, (200, 40, 40)
         )
-
         screen.blit(
-            message,
-            message.get_rect(center=(250, 95))
+            message, message.get_rect(center=(250, 95))
         )
 
     pygame.display.flip()
 
 
-# Main game loop
 running = True
 
 while running:
@@ -150,6 +147,19 @@ while running:
         if event.type == pygame.QUIT:
             running = False
 
+        if event.type == pygame.MOUSEBUTTONDOWN:
+
+            x, y = event.pos
+
+            if 630 <= y <= 675:
+
+                if 30 <= x <= 240:
+                    ai_mode = not ai_mode
+
+                elif 260 <= x <= 470:
+                    game.restart()
+                    ai_mode = False
+
         if event.type == pygame.KEYDOWN:
 
             if event.key == pygame.K_ESCAPE:
@@ -157,8 +167,9 @@ while running:
 
             elif event.key == pygame.K_r:
                 game.restart()
+                ai_mode = False
 
-            elif not game.is_game_over() and not game.has_won():
+            elif not ai_mode and not game.is_game_over() and not game.has_won():
 
                 if event.key == pygame.K_LEFT:
                     game.move("left")
@@ -172,8 +183,24 @@ while running:
                 elif event.key == pygame.K_DOWN:
                     game.move("down")
 
+    if (
+        ai_mode
+        and not game.is_game_over()
+        and not game.has_won()
+    ):
+
+        ai_timer += clock.get_time()
+
+        if ai_timer >= 350:
+            direction = solver.best_move(game.board)
+
+            if direction:
+                game.move(direction)
+
+            ai_timer = 0
+
     draw()
     clock.tick(60)
 
 pygame.quit()
-      
+                    
